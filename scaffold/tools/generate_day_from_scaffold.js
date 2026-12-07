@@ -29,6 +29,16 @@ if (!DATE_RE.test(runDate)) {
   throw new Error("Usage: node scaffold/tools/generate_day_from_scaffold.js YYYY-MM-DD");
 }
 
+const winter = [12, 1, 2].includes(Number(runDate.slice(5, 7)));
+const summerOnly = /晚夏|盛夏|初夏|荷花|荷叶|莲蓬|赏荷|蝉|蜻蜓|西瓜|溯溪|闷热|热石板|遮阳|遮光|凉饮|冰水|露营|帐篷|萤光|晒热|热气|世界杯|赛后|赛程|比分|球队|小旗/;
+const winterRumors = ["咖啡馆窗边有人落下一只红手套", "图书馆借书卡夹着一片干银杏叶", "工坊的小钟今早比门铃慢了一拍", "湖边长椅上有一串浅浅的霜印", "音乐厅的谱架上多了半页新曲子", "植物园温室的玻璃上画着一只小太阳"];
+const winterWeather = [
+  { mood: "冬晴", note: "阳光落在冰凉的窗沿上", prop: "红格围巾" },
+  { mood: "多云", note: "云层下的山路安静又清冷", prop: "暖手杯" },
+  { mood: "冷风", note: "风从湖边吹来，围巾尾巴晃了晃", prop: "毛线手套" }
+];
+const winterLines = ["手套是不是落下了？", "这杯还烫，慢点喝。", "窗上有个小太阳。", "围巾借你一会儿。", "等钟走准再出门。", "这一页留给你画。", "外头风有点大。", "我把灯留着。"];
+
 function hashString(text) {
   let hash = 2166136261;
   for (const ch of text) {
@@ -55,7 +65,10 @@ function intFor(seedText, max) {
 }
 
 function pickFor(seedText, items) {
-  return items[intFor(seedText, items.length)];
+  const eligible = winter && items.every(item => typeof item === "string")
+    ? items.filter(item => !summerOnly.test(item)) : items;
+  const pool = eligible.length ? eligible : items;
+  return pool[intFor(seedText, pool.length)];
 }
 
 function clamp(value, min, max) {
@@ -853,8 +866,8 @@ function birthdayNote(def) {
 }
 
 const dailyContext = {
-  weather: pickFor("weather", dailyWeather),
-  rumor: pickFor("rumor", dailyRumors),
+  weather: pickFor("weather", winter ? winterWeather : dailyWeather),
+  rumor: pickFor("rumor", winter ? winterRumors : dailyRumors),
   prop: pickFor("prop", sharedProps)
 };
 
@@ -1216,7 +1229,7 @@ function fixtureListForRunDate() {
 }
 
 function moodFor(char, fallback) {
-  return worldCupProfiles[char]?.reactionMood || fallback;
+  return winter ? fallback : (worldCupProfiles[char]?.reactionMood || fallback);
 }
 
 function dailyDetail(seed, fragments) {
@@ -1679,10 +1692,10 @@ function decorate(text, char, def, index, extra = {}) {
     weatherMood: dailyContext.weather.mood,
     weatherNote: dailyContext.weather.note,
     dailyProp: dailyContext.prop,
-    dailyRumor: extra.dailyRumor || pickFor(`rumor:${char}:${index}:${text}:${extra.phaseLabel || ""}:${extra.place || ""}`, dailyRumors),
+    dailyRumor: extra.dailyRumor || pickFor(`rumor:${char}:${index}:${text}:${extra.phaseLabel || ""}:${extra.place || ""}`, winter ? winterRumors : dailyRumors),
     tinyMess: pickFor(`tiny-mess:${char}:${index}:${text}:${extra.phaseLabel || ""}`, tinyMesses),
     handMotion: pickFor(`hand-motion:${char}:${index}:${text}:${extra.phaseLabel || ""}`, handMotions),
-    smallWeather: pickFor(`small-weather:${char}:${index}:${text}:${extra.phaseLabel || ""}`, smallWeatherDetails),
+    smallWeather: pickFor(`small-weather:${char}:${index}:${text}:${extra.phaseLabel || ""}`, winter ? ["窗玻璃上留着一小片水汽", "冷风掀起围巾的一角", "阳光照着窗台上的暖手杯", "湖边的霜印还没有化开"] : smallWeatherDetails),
     objectCloseup: pickFor(`object-closeup:${char}:${index}:${text}:${extra.phaseLabel || ""}`, objectCloseups),
     bodilyBeat: pickFor(`body-beat:${char}:${index}:${text}:${extra.phaseLabel || ""}`, bodilyBeats),
     team: football.team,
@@ -1807,7 +1820,14 @@ function routeTail(seed) {
 
 function locationAction(char, def, location, tick, index, i) {
   const phase = phaseContext(tick, `${char}:${i}:${location}`);
-  const allOptions = locationActivities[location] || [];
+  const winterActivities = {
+    tree_house: [{ status: "找手套", detail: "{name}在门边找手套，另一只原来压在围巾下面。" }],
+    mushroom_cafe: [{ status: "温杯子", detail: "{name}把杯子温好，给晚来的朋友留了一壶热饮。" }],
+    acorn_library: [{ status: "夹落叶书签", detail: "{name}把干银杏叶夹进书里，露出一小截叶柄。" }],
+    rainbow_lake: [{ status: "看湖边霜印", detail: "{name}沿湖边看霜印，在长椅旁停了一会儿。" }],
+    rabbit_mountain: [{ status: "系紧围巾", detail: "{name}在山路口系好围巾，等风小些再往前走。" }]
+  };
+  const allOptions = winter ? [...(locationActivities[location] || []).filter(option => !summerOnly.test(option.status + option.detail)), ...(winterActivities[location] || [])] : (locationActivities[location] || []);
   const isWorldCupOption = option => ["布置看球桌", "讨论世界杯", "准备看球点心"].includes(option.status);
   const options = location === "mushroom_cafe"
     ? allOptions.filter(option => !isWorldCupOption(option))
@@ -1844,8 +1864,8 @@ function dialogueFor(char, def, location, tick, i, offset) {
     ...def.dialogues,
     ...(charExtraDialogues[char] || []),
     ...(characterWhispers[char] || []),
-    ...(worldCupProfiles[char]?.dialogues || []),
-    ...summerGroupDialogues,
+    ...(winter ? [] : (worldCupProfiles[char]?.dialogues || [])),
+    ...(winter ? winterLines : summerGroupDialogues),
     ...halfSpokenDialogues,
     ...sensoryDialogues,
     ...(locationWhispers[location] || []),
@@ -1864,7 +1884,7 @@ function dialogueFor(char, def, location, tick, i, offset) {
     "这条线接上了。",
     ...shortReplies
   ];
-  const pool = rawPool
+  const pool = rawPool.filter(line => !winter || !summerOnly.test(line))
     .map(line => decorate(line, char, def, 0, {
       ...phaseInfo,
       placeShort: locations[location]?.short || "这里"
@@ -2278,6 +2298,17 @@ const memoryNotes = {
   ]
 };
 
+const recentMemories = {
+  rabbit_1: "记得8月29日收好杯垫、整理花盆，也把花样留进图鉴。",
+  rabbit_2: "记得8月29日捡到卡住慢钟的小螺丝，也给小泽摘过薄荷。",
+  rabbit_3: "记得8月29日洗净乔治送来的薄荷，准备尝试新的饮品。",
+  rabbit_4: "记得8月29日把小悠米带来的花铺平，挑选新的发带颜色。",
+  rabbit_5: "记得8月29日把纸片贴成星座，也在植物园看见像蓝帽子的薄荷叶。",
+  rabbit_6: "记得8月29日晾好旧杯垫，也捡起工坊慢钟旁的小螺丝。",
+  rabbit_7: "记得8月29日在山路听到工坊慢钟，又照料过薄荷田。"
+};
+for (const [id, note] of Object.entries(recentMemories)) memoryNotes[id].unshift(note);
+
 const longMemory = `long_term_memory:
 ${Object.entries(memoryNotes).map(([id, notes]) => `  ${id}:
 ${notes.slice(0, MEMORY_LIMIT).map(note => `    - ${note}`).join("\n")}`).join("\n")}
@@ -2331,6 +2362,7 @@ const relationships = limitRelationshipYaml(`relationships:
       - 8月9日Lino拍下彩虹湖夜露和植物园花样时，也替小悠米留住赏荷路线与图鉴颜色。
   rabbit_2:
     rabbit_6:
+      - 8月29日乔治和劳伦斯都留意到慢钟旁的小螺丝，之后可以一起确认钟声。
       - 乔治喊“给我劳”会让劳伦斯误以为在叫他。
       - 乔治修门铃和讲手表梗时，需要先向劳伦斯解释清楚。
       - 劳伦斯沉默时，乔治最好先把手表梗说完整。
